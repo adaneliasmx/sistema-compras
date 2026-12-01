@@ -231,7 +231,7 @@ html, body {
   background: #000; min-height: 280px; margin: 8px 0;
 }
 #reader video { border-radius: var(--radius); }
-#reader-wrapper { position: relative; }
+#reader-wrapper { position: relative; overflow: hidden; border-radius: var(--radius); }
 
 /* -- Zoom & Camera controls ----------------------------------------------- */
 .zoom-controls { padding: 4px 0 2px; }

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'invapp-v4';
+const CACHE_NAME = 'invapp-v5';
 
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (event) => {

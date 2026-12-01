@@ -36,6 +36,7 @@ let zoomMax = 1;
 let zoomStep = 0.1;
 let hasTorch = false;
 let torchOn = false;
+let useVisualZoom = false;
 const SCAN_COOLDOWN = 1500;
 const POLL_INTERVAL = 2500;
 
@@ -750,15 +751,18 @@ async function startScan() {
   try {
     html5QrCode = new Html5Qrcode('reader');
     await html5QrCode.start(
-      { facingMode: 'environment' },
+      { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } },
       { fps: 15, qrbox: { width: 260, height: 260 }, aspectRatio: 1.0 },
       onScanSuccess,
       () => {}
     );
 
-    // Setup zoom, autofocus & torch after camera starts
+    // Let camera stabilize before applying constraints
+    await new Promise(r => setTimeout(r, 500));
+
+    // Setup zoom, autofocus & torch
+    useVisualZoom = false;
     try {
-      // Find video track — try inside #reader first, then any video
       let track = null;
       const vids = document.querySelectorAll('#reader video, video');
       for (const v of vids) {
@@ -772,27 +776,41 @@ async function startScan() {
         cameraTrack = track;
         const caps = track.getCapabilities ? track.getCapabilities() : {};
 
-        // Continuous autofocus
-        try {
-          if (caps.focusMode && caps.focusMode.includes('continuous')) {
-            await track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] });
-          }
-        } catch (e) {}
+        // Autofocus — try direct constraint, then advanced
+        try { await track.applyConstraints({ focusMode: 'continuous' }); } catch (e) {
+          try { await track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }); } catch (e2) {}
+        }
 
-        // Zoom range from capabilities or sensible defaults
+        // Zoom range
         if (caps.zoom && caps.zoom.max > caps.zoom.min) {
           zoomMin = caps.zoom.min;
           zoomMax = caps.zoom.max;
           zoomStep = caps.zoom.step || 0.1;
         } else {
-          zoomMin = 1; zoomMax = 8; zoomStep = 0.1;
+          zoomMin = 1; zoomMax = 5; zoomStep = 0.1;
         }
 
-        // Try to apply initial zoom
+        // Try hardware zoom — method 1 (direct), then method 2 (advanced)
+        let hwZoom = false;
         currentZoom = Math.min(zoomMin + (zoomMax - zoomMin) * 0.25, zoomMax);
         try {
-          await track.applyConstraints({ advanced: [{ zoom: currentZoom }] });
-        } catch (e) { currentZoom = zoomMin; }
+          await track.applyConstraints({ zoom: currentZoom });
+          const s = track.getSettings ? track.getSettings() : {};
+          if (s.zoom && s.zoom > 1.01) hwZoom = true;
+        } catch (e) {}
+        if (!hwZoom) {
+          try {
+            await track.applyConstraints({ advanced: [{ zoom: currentZoom }] });
+            const s = track.getSettings ? track.getSettings() : {};
+            if (s.zoom && s.zoom > 1.01) hwZoom = true;
+          } catch (e) {}
+        }
+
+        if (!hwZoom) {
+          useVisualZoom = true;
+          zoomMin = 1; zoomMax = 3; zoomStep = 0.1;
+          currentZoom = 1;
+        }
 
         // Torch (flash)
         if (caps.torch) {
@@ -800,13 +818,20 @@ async function startScan() {
           const tb = document.getElementById('torch-btn');
           if (tb) tb.style.display = '';
         }
-        // Re-focus button — show if focusMode supported
+        // Re-focus button — always show (ImageCapture may work even without caps)
         const fb = document.getElementById('focus-btn');
-        if (fb && caps.focusMode) fb.style.display = '';
+        if (fb) fb.style.display = '';
+      } else {
+        useVisualZoom = true;
+        zoomMin = 1; zoomMax = 3; zoomStep = 0.1;
+        currentZoom = 1;
       }
-    } catch (camErr) { /* camera setup error */ }
+    } catch (camErr) {
+      useVisualZoom = true;
+      zoomMin = 1; zoomMax = 3; zoomStep = 0.1;
+      currentZoom = 1;
+    }
 
-    // Always show zoom controls when camera is active
     showZoomControls(true);
 
     setFeedback('Escaneando... apunta al codigo QR', 'idle');
@@ -853,6 +878,9 @@ async function stopCamera() {
   currentZoom = 1;
   hasTorch = false;
   torchOn = false;
+  useVisualZoom = false;
+  const rd = document.getElementById('reader');
+  if (rd) rd.style.transform = '';
   scanning = false;
   paused = false;
 }
@@ -965,10 +993,25 @@ function updateZoomLabel() {
 
 async function setZoom(val) {
   currentZoom = parseFloat(val);
-  if (cameraTrack) {
-    try { await cameraTrack.applyConstraints({ advanced: [{ zoom: currentZoom }] }); } catch (e) {}
+  if (useVisualZoom) {
+    applyVisualZoom(currentZoom);
+  } else if (cameraTrack) {
+    try { await cameraTrack.applyConstraints({ zoom: currentZoom }); } catch (e) {
+      try { await cameraTrack.applyConstraints({ advanced: [{ zoom: currentZoom }] }); } catch (e2) {}
+    }
   }
   updateZoomLabel();
+}
+
+function applyVisualZoom(zoom) {
+  const reader = document.getElementById('reader');
+  if (!reader) return;
+  if (zoom > 1.05) {
+    reader.style.transform = 'scale(' + zoom.toFixed(2) + ')';
+    reader.style.transformOrigin = 'center center';
+  } else {
+    reader.style.transform = '';
+  }
 }
 
 function adjustZoom(dir) {
@@ -985,24 +1028,39 @@ async function toggleTorch() {
   if (!cameraTrack || !hasTorch) return;
   torchOn = !torchOn;
   try {
-    await cameraTrack.applyConstraints({ advanced: [{ torch: torchOn }] });
-    const btn = document.getElementById('torch-btn');
-    if (btn) {
-      btn.innerHTML = torchOn ? '&#128294; Apagar luz' : '&#128294; Linterna';
-      btn.classList.toggle('active', torchOn);
-    }
-  } catch (e) { torchOn = false; }
+    await cameraTrack.applyConstraints({ torch: torchOn });
+  } catch (e) {
+    try { await cameraTrack.applyConstraints({ advanced: [{ torch: torchOn }] }); } catch (e2) {}
+  }
+  const btn = document.getElementById('torch-btn');
+  if (btn) {
+    btn.innerHTML = torchOn ? '&#128294; Apagar luz' : '&#128294; Linterna';
+    btn.classList.toggle('active', torchOn);
+  }
 }
 
 async function tapToFocus() {
   if (!cameraTrack) return;
+  // Method 1: ImageCapture — triggers hardware autofocus on many Android devices
   try {
-    const caps = cameraTrack.getCapabilities ? cameraTrack.getCapabilities() : {};
-    if (caps.focusMode && caps.focusMode.includes('continuous')) {
-      await cameraTrack.applyConstraints({ advanced: [{ focusMode: 'manual' }] });
-      await new Promise(r => setTimeout(r, 150));
-      await cameraTrack.applyConstraints({ advanced: [{ focusMode: 'continuous' }] });
+    if (typeof ImageCapture !== 'undefined') {
+      const ic = new ImageCapture(cameraTrack);
+      await ic.grabFrame();
+      return;
     }
+  } catch (e) {}
+  // Method 2: Toggle focusMode (direct constraint)
+  try {
+    await cameraTrack.applyConstraints({ focusMode: 'manual' });
+    await new Promise(r => setTimeout(r, 200));
+    await cameraTrack.applyConstraints({ focusMode: 'continuous' });
+    return;
+  } catch (e) {}
+  // Method 3: Toggle focusMode (advanced constraint)
+  try {
+    await cameraTrack.applyConstraints({ advanced: [{ focusMode: 'manual' }] });
+    await new Promise(r => setTimeout(r, 200));
+    await cameraTrack.applyConstraints({ advanced: [{ focusMode: 'continuous' }] });
   } catch (e) {}
 }
 
