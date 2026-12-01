@@ -758,39 +758,56 @@ async function startScan() {
 
     // Setup zoom, autofocus & torch after camera starts
     try {
-      const videoEl = document.querySelector('#reader video');
-      if (videoEl && videoEl.srcObject) {
-        const track = videoEl.srcObject.getVideoTracks()[0];
-        if (track) {
-          cameraTrack = track;
-          const caps = track.getCapabilities ? track.getCapabilities() : {};
-          // Continuous autofocus
+      // Find video track — try inside #reader first, then any video
+      let track = null;
+      const vids = document.querySelectorAll('#reader video, video');
+      for (const v of vids) {
+        if (v.srcObject) {
+          const t = v.srcObject.getVideoTracks()[0];
+          if (t) { track = t; break; }
+        }
+      }
+
+      if (track) {
+        cameraTrack = track;
+        const caps = track.getCapabilities ? track.getCapabilities() : {};
+
+        // Continuous autofocus
+        try {
           if (caps.focusMode && caps.focusMode.includes('continuous')) {
             await track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] });
           }
-          // Zoom - default 25% of range
-          if (caps.zoom && caps.zoom.max > caps.zoom.min) {
-            zoomMin = caps.zoom.min || 1;
-            zoomMax = caps.zoom.max || 1;
-            zoomStep = caps.zoom.step || 0.1;
-            currentZoom = Math.min(zoomMin + (zoomMax - zoomMin) * 0.25, zoomMax);
-            await track.applyConstraints({ advanced: [{ zoom: currentZoom }] });
-            showZoomControls(true);
-          }
-          // Torch (flash)
-          if (caps.torch) {
-            hasTorch = true;
-            const tb = document.getElementById('torch-btn');
-            if (tb) tb.style.display = '';
-          }
-          // Re-focus button
-          if (caps.focusMode) {
-            const fb = document.getElementById('focus-btn');
-            if (fb) fb.style.display = '';
-          }
+        } catch (e) {}
+
+        // Zoom range from capabilities or sensible defaults
+        if (caps.zoom && caps.zoom.max > caps.zoom.min) {
+          zoomMin = caps.zoom.min;
+          zoomMax = caps.zoom.max;
+          zoomStep = caps.zoom.step || 0.1;
+        } else {
+          zoomMin = 1; zoomMax = 8; zoomStep = 0.1;
         }
+
+        // Try to apply initial zoom
+        currentZoom = Math.min(zoomMin + (zoomMax - zoomMin) * 0.25, zoomMax);
+        try {
+          await track.applyConstraints({ advanced: [{ zoom: currentZoom }] });
+        } catch (e) { currentZoom = zoomMin; }
+
+        // Torch (flash)
+        if (caps.torch) {
+          hasTorch = true;
+          const tb = document.getElementById('torch-btn');
+          if (tb) tb.style.display = '';
+        }
+        // Re-focus button — show if focusMode supported
+        const fb = document.getElementById('focus-btn');
+        if (fb && caps.focusMode) fb.style.display = '';
       }
-    } catch (camErr) { /* zoom/focus not supported on this device */ }
+    } catch (camErr) { /* camera setup error */ }
+
+    // Always show zoom controls when camera is active
+    showZoomControls(true);
 
     setFeedback('Escaneando... apunta al codigo QR', 'idle');
   } catch (err) {
