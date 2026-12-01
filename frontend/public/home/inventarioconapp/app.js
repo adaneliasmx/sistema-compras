@@ -749,10 +749,14 @@ async function startScan() {
   }
 
   try {
-    html5QrCode = new Html5Qrcode('reader');
+    // Use native BarcodeDetector (Android Chrome) for much better detection
+    // of dense QR codes on reflective surfaces
+    var qrOpts = { experimentalFeatures: { useBarCodeDetectorIfSupported: true } };
+    try { qrOpts.formatsToSupport = [Html5QrcodeSupportedFormats.QR_CODE]; } catch (e) {}
+    html5QrCode = new Html5Qrcode('reader', qrOpts);
     await html5QrCode.start(
       { facingMode: 'environment' },
-      { fps: 15, qrbox: function(vw, vh) { var s = Math.floor(Math.min(vw, vh) * 0.80); return { width: s, height: s }; }, aspectRatio: 1.0 },
+      { fps: 20, qrbox: function(vw, vh) { var s = Math.floor(Math.min(vw, vh) * 0.82); return { width: s, height: s }; }, aspectRatio: 1.0 },
       onScanSuccess,
       () => {}
     );
