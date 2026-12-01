@@ -751,7 +751,7 @@ async function startScan() {
   try {
     html5QrCode = new Html5Qrcode('reader');
     await html5QrCode.start(
-      { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } },
+      { facingMode: 'environment' },
       { fps: 15, qrbox: { width: 260, height: 260 }, aspectRatio: 1.0 },
       onScanSuccess,
       () => {}
@@ -775,6 +775,9 @@ async function startScan() {
       if (track) {
         cameraTrack = track;
         const caps = track.getCapabilities ? track.getCapabilities() : {};
+
+        // Request higher resolution for better QR detection
+        try { await track.applyConstraints({ width: { ideal: 1920 }, height: { ideal: 1080 } }); } catch (e) {}
 
         // Autofocus — try direct constraint, then advanced
         try { await track.applyConstraints({ focusMode: 'continuous' }); } catch (e) {
