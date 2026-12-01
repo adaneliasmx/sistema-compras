@@ -752,7 +752,7 @@ async function startScan() {
     html5QrCode = new Html5Qrcode('reader');
     await html5QrCode.start(
       { facingMode: 'environment' },
-      { fps: 15, qrbox: { width: 260, height: 260 }, aspectRatio: 1.0 },
+      { fps: 15, qrbox: function(vw, vh) { var s = Math.floor(Math.min(vw, vh) * 0.80); return { width: s, height: s }; }, aspectRatio: 1.0 },
       onScanSuccess,
       () => {}
     );
@@ -795,7 +795,7 @@ async function startScan() {
 
         // Try hardware zoom — method 1 (direct), then method 2 (advanced)
         let hwZoom = false;
-        currentZoom = Math.min(zoomMin + (zoomMax - zoomMin) * 0.25, zoomMax);
+        currentZoom = Math.min(zoomMin + (zoomMax - zoomMin) * 0.15, zoomMax);
         try {
           await track.applyConstraints({ zoom: currentZoom });
           const s = track.getSettings ? track.getSettings() : {};
