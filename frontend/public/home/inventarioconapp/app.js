@@ -29,6 +29,13 @@ let paused = false;
 let html5QrCode = null;
 let lastScanTime = 0;
 let pollTimer = null;
+let cameraTrack = null;
+let currentZoom = 1;
+let zoomMin = 1;
+let zoomMax = 1;
+let zoomStep = 0.1;
+let hasTorch = false;
+let torchOn = false;
 const SCAN_COOLDOWN = 1500;
 const POLL_INTERVAL = 2500;
 
@@ -638,6 +645,19 @@ function showEscaneo() {
         <div id="reader"></div>
       </div>
 
+      <div class="zoom-controls" id="zoom-controls" style="display:none">
+        <div class="zoom-row">
+          <button class="zoom-btn" onclick="adjustZoom(-1)">−</button>
+          <input type="range" id="zoom-slider" class="zoom-slider" min="1" max="10" step="0.1" value="1" oninput="setZoom(this.value)">
+          <button class="zoom-btn" onclick="adjustZoom(1)">+</button>
+          <span class="zoom-label" id="zoom-label">1.0x</span>
+        </div>
+        <div class="zoom-extra" id="zoom-extra">
+          <button class="cam-ctrl-btn" id="torch-btn" onclick="toggleTorch()" style="display:none">&#128294; Linterna</button>
+          <button class="cam-ctrl-btn" id="focus-btn" onclick="tapToFocus()" style="display:none">&#127919; Reenfocar</button>
+        </div>
+      </div>
+
       <div class="scan-feedback idle" id="feedback">Presiona Iniciar para comenzar</div>
 
       <div class="recent-scans" id="recent-list">${recentHtml}</div>
@@ -731,10 +751,47 @@ async function startScan() {
     html5QrCode = new Html5Qrcode('reader');
     await html5QrCode.start(
       { facingMode: 'environment' },
-      { fps: 10, qrbox: { width: 220, height: 220 }, aspectRatio: 1.0 },
+      { fps: 15, qrbox: { width: 260, height: 260 }, aspectRatio: 1.0 },
       onScanSuccess,
       () => {}
     );
+
+    // Setup zoom, autofocus & torch after camera starts
+    try {
+      const videoEl = document.querySelector('#reader video');
+      if (videoEl && videoEl.srcObject) {
+        const track = videoEl.srcObject.getVideoTracks()[0];
+        if (track) {
+          cameraTrack = track;
+          const caps = track.getCapabilities ? track.getCapabilities() : {};
+          // Continuous autofocus
+          if (caps.focusMode && caps.focusMode.includes('continuous')) {
+            await track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] });
+          }
+          // Zoom - default 25% of range
+          if (caps.zoom && caps.zoom.max > caps.zoom.min) {
+            zoomMin = caps.zoom.min || 1;
+            zoomMax = caps.zoom.max || 1;
+            zoomStep = caps.zoom.step || 0.1;
+            currentZoom = Math.min(zoomMin + (zoomMax - zoomMin) * 0.25, zoomMax);
+            await track.applyConstraints({ advanced: [{ zoom: currentZoom }] });
+            showZoomControls(true);
+          }
+          // Torch (flash)
+          if (caps.torch) {
+            hasTorch = true;
+            const tb = document.getElementById('torch-btn');
+            if (tb) tb.style.display = '';
+          }
+          // Re-focus button
+          if (caps.focusMode) {
+            const fb = document.getElementById('focus-btn');
+            if (fb) fb.style.display = '';
+          }
+        }
+      }
+    } catch (camErr) { /* zoom/focus not supported on this device */ }
+
     setFeedback('Escaneando... apunta al codigo QR', 'idle');
   } catch (err) {
     setFeedback('Error al acceder a la camara: ' + err, 'error');
@@ -775,6 +832,10 @@ async function stopCamera() {
     try { html5QrCode.clear(); } catch (e) {}
     html5QrCode = null;
   }
+  cameraTrack = null;
+  currentZoom = 1;
+  hasTorch = false;
+  torchOn = false;
   scanning = false;
   paused = false;
 }
@@ -860,6 +921,72 @@ function flashReader(cls) {
   void el.offsetWidth;
   el.classList.add(cls);
   setTimeout(() => el.classList.remove(cls), 600);
+}
+
+// ── Zoom / Focus / Torch controls ───────────────────────────────
+
+function showZoomControls(show) {
+  const el = document.getElementById('zoom-controls');
+  if (!el) return;
+  el.style.display = show ? '' : 'none';
+  if (show) {
+    const slider = document.getElementById('zoom-slider');
+    if (slider) {
+      slider.min = zoomMin;
+      slider.max = zoomMax;
+      slider.step = zoomStep;
+      slider.value = currentZoom;
+    }
+    updateZoomLabel();
+  }
+}
+
+function updateZoomLabel() {
+  const lbl = document.getElementById('zoom-label');
+  if (lbl) lbl.textContent = currentZoom.toFixed(1) + 'x';
+}
+
+async function setZoom(val) {
+  currentZoom = parseFloat(val);
+  if (cameraTrack) {
+    try { await cameraTrack.applyConstraints({ advanced: [{ zoom: currentZoom }] }); } catch (e) {}
+  }
+  updateZoomLabel();
+}
+
+function adjustZoom(dir) {
+  const step = Math.max((zoomMax - zoomMin) * 0.1, zoomStep);
+  let nv = currentZoom + (dir * step);
+  nv = Math.max(zoomMin, Math.min(zoomMax, nv));
+  currentZoom = nv;
+  const slider = document.getElementById('zoom-slider');
+  if (slider) slider.value = currentZoom;
+  setZoom(currentZoom);
+}
+
+async function toggleTorch() {
+  if (!cameraTrack || !hasTorch) return;
+  torchOn = !torchOn;
+  try {
+    await cameraTrack.applyConstraints({ advanced: [{ torch: torchOn }] });
+    const btn = document.getElementById('torch-btn');
+    if (btn) {
+      btn.innerHTML = torchOn ? '&#128294; Apagar luz' : '&#128294; Linterna';
+      btn.classList.toggle('active', torchOn);
+    }
+  } catch (e) { torchOn = false; }
+}
+
+async function tapToFocus() {
+  if (!cameraTrack) return;
+  try {
+    const caps = cameraTrack.getCapabilities ? cameraTrack.getCapabilities() : {};
+    if (caps.focusMode && caps.focusMode.includes('continuous')) {
+      await cameraTrack.applyConstraints({ advanced: [{ focusMode: 'manual' }] });
+      await new Promise(r => setTimeout(r, 150));
+      await cameraTrack.applyConstraints({ advanced: [{ focusMode: 'continuous' }] });
+    }
+  } catch (e) {}
 }
 
 // ── Polling ─────────────────────────────────────────────────────

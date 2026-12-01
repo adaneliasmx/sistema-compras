@@ -228,10 +228,47 @@ html, body {
 /* Camera reader */
 #reader {
   width: 100%; border-radius: var(--radius); overflow: hidden;
-  background: #000; min-height: 250px; margin: 8px 0;
+  background: #000; min-height: 280px; margin: 8px 0;
 }
 #reader video { border-radius: var(--radius); }
 #reader-wrapper { position: relative; }
+
+/* -- Zoom & Camera controls ----------------------------------------------- */
+.zoom-controls { padding: 4px 0 2px; }
+.zoom-row {
+  display: flex; align-items: center; gap: 8px;
+}
+.zoom-slider {
+  flex: 1; -webkit-appearance: none; appearance: none;
+  height: 6px; background: var(--border); border-radius: 3px; outline: none;
+}
+.zoom-slider::-webkit-slider-thumb {
+  -webkit-appearance: none; width: 24px; height: 24px;
+  border-radius: 50%; background: var(--blue); cursor: pointer;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.4);
+}
+.zoom-btn {
+  width: 36px; height: 36px; border-radius: 8px;
+  background: var(--bg3); border: 1px solid var(--border);
+  color: var(--text); font-size: 20px; font-weight: 700;
+  cursor: pointer; display: flex; align-items: center; justify-content: center;
+  flex-shrink: 0;
+}
+.zoom-btn:active { background: var(--border); }
+.zoom-label {
+  font-size: 13px; font-weight: 700; color: var(--blue);
+  min-width: 42px; text-align: center;
+}
+.zoom-extra {
+  display: flex; justify-content: center; gap: 10px; margin-top: 6px;
+}
+.cam-ctrl-btn {
+  padding: 8px 14px; background: var(--bg3); border: 1px solid var(--border);
+  border-radius: 8px; color: var(--text); font-size: 13px; font-weight: 600;
+  cursor: pointer;
+}
+.cam-ctrl-btn:active { background: var(--border); }
+.cam-ctrl-btn.active { background: var(--orange-bg); color: var(--orange); border-color: var(--orange); }
 
 /* Scan feedback */
 .scan-feedback {
