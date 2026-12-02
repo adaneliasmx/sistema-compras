@@ -228,10 +228,35 @@ html, body {
 /* Camera reader */
 #reader {
   width: 100%; border-radius: var(--radius); overflow: hidden;
-  background: #000; min-height: 280px; margin: 8px 0;
+  background: #000; min-height: 320px; margin: 8px 0;
 }
 #reader video { border-radius: var(--radius); }
 #reader-wrapper { position: relative; overflow: hidden; border-radius: var(--radius); }
+
+/* -- Scan frame (green target square) ------------------------------------- */
+.scan-frame {
+  position: absolute; top: 50%; left: 50%;
+  width: 50%; aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  pointer-events: none; z-index: 4;
+  border: 2px solid rgba(39, 174, 96, 0.9);
+  border-radius: 8px;
+}
+.scan-frame::before, .scan-frame::after {
+  content: ''; position: absolute;
+  width: 28px; height: 28px;
+  border-color: #27ae60; border-style: solid;
+}
+.scan-frame::before {
+  top: -2px; left: -2px;
+  border-width: 4px 0 0 4px; border-radius: 6px 0 0 0;
+}
+.scan-frame::after {
+  bottom: -2px; right: -2px;
+  border-width: 0 4px 4px 0; border-radius: 0 0 6px 0;
+}
+/* Extra corners via box-shadows on the frame */
+.scan-frame-tl, .scan-frame-br { display: none; } /* future use */
 
 /* -- Zoom & Camera controls ----------------------------------------------- */
 .zoom-controls { padding: 4px 0 2px; }

@@ -644,6 +644,7 @@ function showEscaneo() {
 
       <div id="reader-wrapper">
         <div id="reader"></div>
+        <div class="scan-frame" id="scan-frame"></div>
       </div>
 
       <div class="zoom-controls" id="zoom-controls" style="display:none">
@@ -666,6 +667,7 @@ function showEscaneo() {
       <div class="scan-bottom">
         <button class="btn btn-green" id="btn-start" onclick="startScan()">Iniciar</button>
         <button class="btn btn-orange" id="btn-pause" onclick="pauseScan()" style="display:none">Pausar</button>
+        <button class="btn btn-blue" id="btn-force" onclick="forceScan()" style="display:none">&#128247; Capturar</button>
         <button class="btn btn-red" id="btn-finish" onclick="finalizarEscaneo()">Finalizar</button>
       </div>
     </div>
@@ -738,6 +740,7 @@ async function startScan() {
   scanning = true;
   document.getElementById('btn-start').style.display = 'none';
   document.getElementById('btn-pause').style.display = '';
+  document.getElementById('btn-force').style.display = '';
   setFeedback('Iniciando camara...', 'idle');
 
   if (typeof Html5Qrcode === 'undefined') {
@@ -756,7 +759,7 @@ async function startScan() {
     html5QrCode = new Html5Qrcode('reader', qrOpts);
     await html5QrCode.start(
       { facingMode: 'environment' },
-      { fps: 20, qrbox: function(vw, vh) { var s = Math.floor(Math.min(vw, vh) * 0.82); return { width: s, height: s }; }, aspectRatio: 1.0 },
+      { fps: 20, qrbox: function(vw, vh) { var s = Math.floor(Math.min(vw, vh) * 0.48); return { width: s, height: s }; }, aspectRatio: 1.333 },
       onScanSuccess,
       () => {}
     );
@@ -799,7 +802,7 @@ async function startScan() {
 
         // Try hardware zoom — method 1 (direct), then method 2 (advanced)
         let hwZoom = false;
-        currentZoom = Math.min(zoomMin + (zoomMax - zoomMin) * 0.15, zoomMax);
+        currentZoom = Math.min(zoomMin + (zoomMax - zoomMin) * 0.30, zoomMax);
         try {
           await track.applyConstraints({ zoom: currentZoom });
           const s = track.getSettings ? track.getSettings() : {};
@@ -886,8 +889,8 @@ async function stopCamera() {
   hasTorch = false;
   torchOn = false;
   useVisualZoom = false;
-  const rd = document.getElementById('reader');
-  if (rd) rd.style.transform = '';
+  const vEl = document.querySelector('#reader video');
+  if (vEl) vEl.style.transform = '';
   scanning = false;
   paused = false;
 }
@@ -1011,13 +1014,13 @@ async function setZoom(val) {
 }
 
 function applyVisualZoom(zoom) {
-  const reader = document.getElementById('reader');
-  if (!reader) return;
+  const videoEl = document.querySelector('#reader video');
+  if (!videoEl) return;
   if (zoom > 1.05) {
-    reader.style.transform = 'scale(' + zoom.toFixed(2) + ')';
-    reader.style.transformOrigin = 'center center';
+    videoEl.style.transform = 'scale(' + zoom.toFixed(2) + ')';
+    videoEl.style.transformOrigin = 'center center';
   } else {
-    reader.style.transform = '';
+    videoEl.style.transform = '';
   }
 }
 
@@ -1069,6 +1072,47 @@ async function tapToFocus() {
     await new Promise(r => setTimeout(r, 200));
     await cameraTrack.applyConstraints({ advanced: [{ focusMode: 'continuous' }] });
   } catch (e) {}
+}
+
+// ── Force scan (manual capture) ─────────────────────────────────
+
+async function forceScan() {
+  if (!scanning || paused) return;
+  const videoEl = document.querySelector('#reader video');
+  if (!videoEl) { setFeedback('Camara no activa', 'error'); return; }
+
+  setFeedback('Capturando...', 'idle');
+  try {
+    let decoded = null;
+
+    // Capture full-res frame to canvas
+    const c = document.createElement('canvas');
+    c.width = videoEl.videoWidth;
+    c.height = videoEl.videoHeight;
+    c.getContext('2d').drawImage(videoEl, 0, 0);
+
+    // Try native BarcodeDetector (best quality)
+    if (typeof BarcodeDetector !== 'undefined') {
+      const det = new BarcodeDetector({ formats: ['qr_code'] });
+      let results = await det.detect(c);
+      if (results.length === 0) results = await det.detect(videoEl);
+      if (results.length > 0) {
+        // Prefer CUESTO QR if both QR codes are visible
+        const cuesto = results.find(function(r) { return r.rawValue.toUpperCase().indexOf('CUESTO') >= 0; });
+        decoded = cuesto ? cuesto.rawValue : results[0].rawValue;
+      }
+    }
+
+    if (decoded) {
+      lastScanTime = 0; // bypass cooldown
+      await onScanSuccess(decoded);
+    } else {
+      setFeedback('No se detecto QR. Acerca mas y reintenta.', 'warn');
+      vibrate(100);
+    }
+  } catch (e) {
+    setFeedback('No se pudo capturar. Intenta de nuevo.', 'warn');
+  }
 }
 
 // ── Polling ─────────────────────────────────────────────────────
