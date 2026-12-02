@@ -7317,7 +7317,7 @@
           ]
         },
         {
-          "texto": "No se encuentra el formato 4-CA-56 del nuevo modelo.\r\n A quien indica el procedimiento que se solicite?",
+          "texto": "No se encuentra el formato 4-CA-56 del nuevo modelo.\n A quien indica el procedimiento que se solicite?",
           "opciones": [
             {
               "texto": "Al Ingeniero de Procesos",
@@ -7411,7 +7411,7 @@
       "doc_tipo": "Procedimiento",
       "preguntas": [
         {
-          "texto": "Detectas una falla que afecta la calidad del proceso. \r\nA quien debes informarla para generar la solicitud de Accion Correctiva?",
+          "texto": "Detectas una falla que afecta la calidad del proceso. \nA quien debes informarla para generar la solicitud de Accion Correctiva?",
           "opciones": [
             {
               "texto": "Al Lider de tu area o al Administrador del Sistema de Calidad",
@@ -7617,7 +7617,7 @@
           "texto": "Que herramientas menciona el procedimiento para apoyar el analisis de causas?",
           "opciones": [
             {
-              "texto": "El diagrama de causa y efecto y \r\nlos 5 Por que",
+              "texto": "El diagrama de causa y efecto y \nlos 5 Por que",
               "correcta": true
             },
             {
@@ -7733,7 +7733,7 @@
           "texto": "Donde se registran las acciones derivadas de la revision por la direccion?",
           "opciones": [
             {
-              "texto": "En la minuta de revisiones directivas\r\n 4-GC-11",
+              "texto": "En la minuta de revisiones directivas\n 4-GC-11",
               "correcta": true
             },
             {
@@ -9374,7 +9374,7 @@
       "doc_tipo": "Manual",
       "preguntas": [
         {
-          "texto": "Introduccion:\r\nCual es el objetivo de calidad establecido en el manual para las especificaciones acordadas con el cliente?",
+          "texto": "Introduccion:\nCual es el objetivo de calidad establecido en el manual para las especificaciones acordadas con el cliente?",
           "opciones": [
             {
               "texto": "Cero defectos",
@@ -9403,7 +9403,7 @@
           ]
         },
         {
-          "texto": "Introduccion:\r\nCual es la meta de entregas a tiempo indicado en el manual?",
+          "texto": "Introduccion:\nCual es la meta de entregas a tiempo indicado en el manual?",
           "opciones": [
             {
               "texto": "100 por ciento",
@@ -9432,7 +9432,7 @@
           ]
         },
         {
-          "texto": "Flujo verde:\r\nPara que sirve el flujo verde descrito en el manual?",
+          "texto": "Flujo verde:\nPara que sirve el flujo verde descrito en el manual?",
           "opciones": [
             {
               "texto": "Para mantener separado el producto bueno del rechazado",
@@ -9461,7 +9461,7 @@
           ]
         },
         {
-          "texto": "Auditoria por Muestreo:\r\nSi una auditoria por muestreo encuentra defectos despues de retirar piezas de rechazo, que recomienda el manual?",
+          "texto": "Auditoria por Muestreo:\nSi una auditoria por muestreo encuentra defectos despues de retirar piezas de rechazo, que recomienda el manual?",
           "opciones": [
             {
               "texto": "Poner el lote en cuarentena e investigar la causa raiz",
@@ -9490,7 +9490,7 @@
           ]
         },
         {
-          "texto": "Confiabilidad del proceso:\r\nQue se debe hacer con el AMEF cuando ha ocurrido una falla, segun el manual?",
+          "texto": "Confiabilidad del proceso:\nQue se debe hacer con el AMEF cuando ha ocurrido una falla, segun el manual?",
           "opciones": [
             {
               "texto": "Actualizarlo para apoyar mejoras que reduzcan la posibilidad de que vuelva a ocurrir",
@@ -9519,7 +9519,7 @@
           ]
         },
         {
-          "texto": "Confiabilidad del proceso:\r\nQue es un dispositivo a prueba de errores o poka yoke?",
+          "texto": "Confiabilidad del proceso:\nQue es un dispositivo a prueba de errores o poka yoke?",
           "opciones": [
             {
               "texto": "Un mecanismo que previene un error o lo hace evidente",
@@ -9548,7 +9548,7 @@
           ]
         },
         {
-          "texto": "Monitoreo Scrap/Retrabajos:\r\nPor que deben monitorearse el scrap y los retrabajos?",
+          "texto": "Monitoreo Scrap/Retrabajos:\nPor que deben monitorearse el scrap y los retrabajos?",
           "opciones": [
             {
               "texto": "Porque ayudan a detectar problemas del proceso y del equipo de inspeccion para desarrollar planes de accion para reducirlos.",
@@ -9577,7 +9577,7 @@
           ]
         },
         {
-          "texto": "Satisfaccion del Cliente:\r\nQue debe ocurrir con las caracteristicas y especificaciones solicitadas por el cliente?",
+          "texto": "Satisfaccion del Cliente:\nQue debe ocurrir con las caracteristicas y especificaciones solicitadas por el cliente?",
           "opciones": [
             {
               "texto": "Identificarlas y documentarlas en el plan de control",
@@ -9802,7 +9802,7 @@
               "correcta": false
             },
             {
-              "texto": "8 por ciento",
+              "texto": "10 por ciento",
               "correcta": false
             },
             {
@@ -10000,7 +10000,7 @@
           "texto": "Que significa LPA en este procedimiento?",
           "opciones": [
             {
-              "texto": "Layer Process Audit \r\n(Auditoria de proceso por capas)",
+              "texto": "Layer Process Audit \n(Auditoria de proceso por capas)",
               "correcta": true
             },
             {
@@ -14065,7 +14065,7 @@
           "texto": "Despues de recibir una No conformidad, que debe hacer el auditado?",
           "opciones": [
             {
-              "texto": "1) Analizar la causa raiz \r\n2) Proponer acciones\r\n3) Responsables\r\n4)fechas",
+              "texto": "1) Analizar la causa raiz \n2) Proponer acciones\n3) Responsables\n4)fechas",
               "correcta": true
             },
             {
@@ -14181,7 +14181,7 @@
           "texto": "Que integra la documentacion de la auditoria?",
           "opciones": [
             {
-              "texto": "1) Las no conformidades\r\n2) El reporte de auditoria\r\n3) El plan de acciones correctivas",
+              "texto": "1) Las no conformidades\n2) El reporte de auditoria\n3) El plan de acciones correctivas",
               "correcta": true
             },
             {
@@ -19278,7 +19278,7 @@
           "texto": "Donde puede consultar el personal la politica de calidad?",
           "opciones": [
             {
-              "texto": "1) Publicacion interna (lonas)\r\n2) Documento del sistema de calidad (Kiosco informativo)",
+              "texto": "1) Publicacion interna (lonas)\n2) Documento del sistema de calidad (Kiosco informativo)",
               "correcta": true
             },
             {
@@ -22284,7 +22284,7 @@
           "texto": "Donde se registran las partes interesadas?",
           "opciones": [
             {
-              "texto": "En el mapa general de procesos y el registro \r\n(4-DG-02)",
+              "texto": "En el mapa general de procesos y el registro \n(4-DG-02)",
               "correcta": true
             },
             {
@@ -22640,7 +22640,7 @@
           ]
         },
         {
-          "texto": "Una instruccion cambio y el turno tiene una copia anterior.\r\nCual debe usarse?",
+          "texto": "Una instruccion cambio y el turno tiene una copia anterior.\nCual debe usarse?",
           "opciones": [
             {
               "texto": "La version vigente que corresponde a la actividad",
@@ -22865,7 +22865,7 @@
               "correcta": false
             },
             {
-              "texto": "Los reportes de fallas y \r\nLos programas de mantenimiento",
+              "texto": "Los reportes de fallas y \nLos programas de mantenimiento",
               "correcta": true
             },
             {
@@ -23430,7 +23430,7 @@
           "texto": "Que resultados espera el mapa del proceso de Recursos Humanos?",
           "opciones": [
             {
-              "texto": "Buen ambiente de trabajo, \r\nPersonal capacitado y competente, y \r\nPlantilla completa",
+              "texto": "Buen ambiente de trabajo, \nPersonal capacitado y competente, y \nPlantilla completa",
               "correcta": true
             },
             {
@@ -23674,7 +23674,7 @@
           "texto": "Que informacion entra al proceso de Calidad?",
           "opciones": [
             {
-              "texto": "1) Inspecciones \r\n2) requisitos del cliente \r\n3) pruebas de caracteristicas del fosfatado",
+              "texto": "1) Inspecciones \n2) requisitos del cliente \n3) pruebas de caracteristicas del fosfatado",
               "correcta": true
             },
             {
@@ -23703,7 +23703,7 @@
           "texto": "Que caracteristicas del fosfatado menciona el mapa para realizar pruebas?",
           "opciones": [
             {
-              "texto": "1) Peso de fosfato\r\n2) adhesivo\r\n3) rugosidad\r\n4) altura axial",
+              "texto": "1) Peso de fosfato\n2) adhesivo\n3) rugosidad\n4) altura axial",
               "correcta": true
             },
             {
@@ -24491,7 +24491,7 @@
           "texto": "Que solicitudes sirven como entrada al proceso de Compras?",
           "opciones": [
             {
-              "texto": "1) Solicitudes de compra \r\n2) Servicio externo",
+              "texto": "1) Solicitudes de compra \n2) Servicio externo",
               "correcta": true
             },
             {
@@ -24520,7 +24520,7 @@
           "texto": "Que se busca entregar como resultado del proceso de Compras?",
           "opciones": [
             {
-              "texto": "1) Materiales correctos a tiempo \r\n2) Servicios satisfactorios de proveedores",
+              "texto": "1) Materiales correctos a tiempo \n2) Servicios satisfactorios de proveedores",
               "correcta": true
             },
             {
@@ -28408,10 +28408,10 @@
       "doc_tipo": "POE",
       "preguntas": [
         {
-          "texto": "Un equipo presenta una falla (ruido anormal, paro mecánico, error \r\neléctrico, humo o vibración excesiva). Que debe hacer primero el operador?",
+          "texto": "Un equipo presenta una falla (ruido anormal, paro mecánico, error \neléctrico, humo o vibración excesiva). Que debe hacer primero el operador?",
           "opciones": [
             {
-              "texto": "Detener la operacion de forma segura y  NO intentar reparar el equipo sin autorización del \r\ntécnico de Mantenimiento.",
+              "texto": "Detener la operacion de forma segura y  NO intentar reparar el equipo sin autorización del \ntécnico de Mantenimiento.",
               "correcta": true
             },
             {
@@ -40020,7 +40020,7 @@
               "correcta": false
             },
             {
-              "texto": "De 2 a 4 ml",
+              "texto": "De 5 a 7 ml",
               "correcta": false
             }
           ]
@@ -42996,7 +42996,7 @@
           "texto": "Cuales son las zonas criticas de la pieza que indica la LSA?",
           "opciones": [
             {
-              "texto": "1) La parte superior\r\n2) El diametro exterior mayor\r\n3) La soldadura",
+              "texto": "1) La parte superior\n2) El diametro exterior mayor\n3) La soldadura",
               "correcta": true
             },
             {
@@ -43326,7 +43326,7 @@
           "texto": "Quien debe llenar la bitacora segun la nota de la leccion?",
           "opciones": [
             {
-              "texto": "Solo quien valida: \r\n1) Inspector de calidad \r\n2) Supervisor de produccion",
+              "texto": "Solo quien valida: \n1) Inspector de calidad \n2) Supervisor de produccion",
               "correcta": true
             },
             {

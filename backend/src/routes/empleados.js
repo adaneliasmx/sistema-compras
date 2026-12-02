@@ -1183,7 +1183,7 @@ router.get('/capacitacion/examen/:docCodigo', empAuthRequired, (req, res) => {
     // Mezclar opciones (solo texto, SIN marcar correcta)
     const opciones = [correcta, ...wrong3]
       .filter(Boolean)
-      .map(o => ({ texto: o.texto }))
+      .map(o => ({ texto: (o.texto || '').replace(/\r/g, '') }))
       .sort(() => Math.random() - 0.5);
 
     return { id: p.id, texto: p.texto, opciones, ...(p.imagen_url ? { imagen_url: p.imagen_url } : {}) };
@@ -1223,7 +1223,8 @@ router.post('/capacitacion/examen/:docCodigo', empAuthRequired, demoGuard, (req,
     const pregunta = (quiz.preguntas || []).find(p => p.id === r.pregunta_id);
     if (!pregunta) return { pregunta_id: r.pregunta_id, correcta: false };
     const opCorrecta = (pregunta.opciones || []).find(o => o.correcta);
-    const esCorrecta = opCorrecta && opCorrecta.texto === r.respuesta_texto;
+    const norm = s => (s || '').replace(/\r/g, '').trim();
+    const esCorrecta = opCorrecta && norm(opCorrecta.texto) === norm(r.respuesta_texto);
     if (esCorrecta) correctas++;
     return {
       pregunta_id: r.pregunta_id,
