@@ -233,7 +233,7 @@ html, body {
 #reader video { border-radius: var(--radius); }
 #reader-wrapper { position: relative; overflow: hidden; border-radius: var(--radius); }
 /* Hide library's built-in overlay (white qrbox) — we use .scan-frame only */
-#reader > :not(video) { visibility: hidden !important; }
+
 
 /* -- Scan frame (single green square) ------------------------------------- */
 .scan-frame {
@@ -499,3 +499,12 @@ html, body {
 }
 .login-input:focus { border-color: var(--green); }
 .login-input::placeholder { color: var(--text2); }
+
+/* The preview and decoder share the same source crop (including digital zoom). */
+#reader { position: relative; height: clamp(280px, 48vh, 540px); min-height: 0; margin: 0; }
+#reader .qr-source { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+#reader .qr-preview { display: block; width: 100%; height: 100%; }
+.scan-frame { box-sizing: border-box; }
+.qr-tools { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.qr-tools select { max-width: 100%; color: var(--text); background: var(--bg3); padding: 8px; border-radius: 8px; }
+.zoom-label { min-width: 85px; font-size: 12px; }

@@ -3,7 +3,7 @@
    v2.0.0 - Material Procesado + Material Virgen + Sesiones Compartidas
    =================================================================== */
 
-const APP_VERSION = '2.0.0';
+const APP_VERSION = '2.1.0-qr.1';
 const LS_UBIS = 'invapp_ubicaciones';
 const LS_HISTORY = 'invapp_historial';
 const SS_TOKEN = 'invapp_token';
@@ -710,7 +710,12 @@ function showEscaneo() {
         </div>
       </div>
 
-      <div class="scan-feedback idle" id="feedback">Presiona Iniciar para comenzar</div>
+      <div class="qr-tools">
+        <select id="camera-select" aria-label="Seleccionar cámara" onchange="changeCamera(this.value)" style="display:none"></select>
+        <label class="cam-ctrl-btn">Leer foto<input type="file" accept="image/*" onchange="scanImageFile(this)" hidden></label>
+        <button class="cam-ctrl-btn" onclick="cameraDiagnostics()">Diagnóstico</button>
+      </div>
+      <div class="scan-feedback idle" id="feedback">Presiona Iniciar para comenzar · v${APP_VERSION}</div>
 
       <div class="recent-scans" id="recent-list">${recentHtml}</div>
 
@@ -773,170 +778,85 @@ function setFeedback(msg, type) {
 
 // ── Camera control ──────────────────────────────────────────────
 
+let qrCamera = null;
+let selectedCameraId = '';
+function cameraSettings(settings) {
+  currentZoom = settings.value; zoomMin = settings.min; zoomMax = settings.max; zoomStep = settings.step || .1;
+  showZoomControls(true);
+  document.getElementById('zoom-label').textContent = currentZoom.toFixed(1) + 'x ' + settings.mode;
+  document.getElementById('torch-btn').style.display = settings.torch ? '' : 'none';
+  document.getElementById('focus-btn').style.display = settings.focus ? '' : 'none';
+}
 async function startScan() {
   if (scanning && !paused) return;
-
-  if (paused) {
-    paused = false;
-    try { await html5QrCode.resume(); } catch (e) {}
-    const overlay = document.querySelector('.paused-overlay');
-    if (overlay) overlay.remove();
+  if (qrCamera && paused) {
+    paused = false; qrCamera.pause(false);
+    document.querySelector('.paused-overlay')?.remove();
     document.getElementById('btn-pause').textContent = 'Pausar';
-    document.getElementById('btn-pause').className = 'btn btn-orange';
-    setFeedback('Escaneando...', 'idle');
-    return;
+    setFeedback('Escaneando...', 'idle'); return;
   }
-
-  scanning = true;
+  scanning = true; paused = false;
   document.getElementById('btn-start').style.display = 'none';
-  document.getElementById('btn-pause').style.display = '';
-  document.getElementById('btn-force').style.display = '';
-  setFeedback('Iniciando camara...', 'idle');
-
-  if (typeof Html5Qrcode === 'undefined') {
-    setFeedback('Error: libreria QR no cargada. Recarga la pagina.', 'error');
-    scanning = false;
-    document.getElementById('btn-start').style.display = '';
-    document.getElementById('btn-pause').style.display = 'none';
-    return;
-  }
-
+  setFeedback('Iniciando cámara y lector...', 'idle');
+  let camera;
   try {
-    // Use native BarcodeDetector (Android Chrome) for much better detection
-    // of dense QR codes on reflective surfaces
-    var qrOpts = { experimentalFeatures: { useBarCodeDetectorIfSupported: true } };
-    try { qrOpts.formatsToSupport = [Html5QrcodeSupportedFormats.QR_CODE]; } catch (e) {}
-    html5QrCode = new Html5Qrcode('reader', qrOpts);
-    await html5QrCode.start(
-      { facingMode: 'environment' },
-      { fps: 20, qrbox: function(vw, vh) { var s = Math.floor(Math.min(vw, vh) * 0.55); return { width: s, height: s }; }, aspectRatio: 1.0 },
-      onScanSuccess,
-      () => {}
-    );
-
-    // Let camera stabilize before applying constraints
-    await new Promise(r => setTimeout(r, 500));
-
-    // Setup zoom, autofocus & torch
-    try {
-      let track = null;
-      const vids = document.querySelectorAll('#reader video, video');
-      for (const v of vids) {
-        if (v.srcObject) {
-          const t = v.srcObject.getVideoTracks()[0];
-          if (t) { track = t; break; }
-        }
-      }
-
-      if (track) {
-        cameraTrack = track;
-        const caps = track.getCapabilities ? track.getCapabilities() : {};
-
-        // Request higher resolution for better QR detection
-        try { await track.applyConstraints({ width: { ideal: 1920 }, height: { ideal: 1080 } }); } catch (e) {}
-
-        // Autofocus — try direct constraint, then advanced
-        try { await track.applyConstraints({ focusMode: 'continuous' }); } catch (e) {
-          try { await track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }); } catch (e2) {}
-        }
-
-        // Zoom range
-        if (caps.zoom && caps.zoom.max > caps.zoom.min) {
-          zoomMin = caps.zoom.min;
-          zoomMax = caps.zoom.max;
-          zoomStep = caps.zoom.step || 0.1;
-        } else {
-          zoomMin = 1; zoomMax = 5; zoomStep = 0.1;
-        }
-
-        // Try hardware zoom — method 1 (direct), then method 2 (advanced)
-        let hwZoom = false;
-        currentZoom = Math.min(zoomMin + (zoomMax - zoomMin) * 0.30, zoomMax);
-        try {
-          await track.applyConstraints({ zoom: currentZoom });
-          const s = track.getSettings ? track.getSettings() : {};
-          if (s.zoom && s.zoom > 1.01) hwZoom = true;
-        } catch (e) {}
-        if (!hwZoom) {
-          try {
-            await track.applyConstraints({ advanced: [{ zoom: currentZoom }] });
-            const s = track.getSettings ? track.getSettings() : {};
-            if (s.zoom && s.zoom > 1.01) hwZoom = true;
-          } catch (e) {}
-        }
-
-        if (!hwZoom) {
-          // No hardware zoom — keep slider for future attempts, range stays real
-          currentZoom = zoomMin;
-        }
-
-        // Torch (flash)
-        if (caps.torch) {
-          hasTorch = true;
-          const tb = document.getElementById('torch-btn');
-          if (tb) tb.style.display = '';
-        }
-        // Re-focus button — always show (ImageCapture may work even without caps)
-        const fb = document.getElementById('focus-btn');
-        if (fb) fb.style.display = '';
-      } else {
-        // No track found — zoom not available
-        zoomMin = 1; zoomMax = 1; zoomStep = 0.1;
-        currentZoom = 1;
-      }
-    } catch (camErr) {
-      zoomMin = 1; zoomMax = 1; zoomStep = 0.1;
-      currentZoom = 1;
+    camera = new InvCamera({ host: document.getElementById('reader'), frame: document.getElementById('scan-frame'),
+      onResult: onScanSuccess, accepts: text => classifyQR(text) === currentTipo,
+      onStatus: (message, type) => {
+        setFeedback(message, type);
+        if (type === 'error' && qrCamera?.paused) { paused = true; document.getElementById('btn-pause').textContent = 'Reanudar'; }
+      }, onSettings: cameraSettings });
+    qrCamera = camera;
+    await camera.start(selectedCameraId);
+    if (qrCamera !== camera || camera.stopped) return;
+    cameraTrack = camera.track;
+    document.getElementById('btn-pause').style.display = '';
+    document.getElementById('btn-pause').textContent = 'Pausar';
+    document.getElementById('btn-force').style.display = '';
+    const devices = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput');
+    if (qrCamera !== camera) return;
+    const select = document.getElementById('camera-select');
+    select.replaceChildren(...devices.map((d, i) => new Option(d.label || 'Cámara ' + (i + 1), d.deviceId)));
+    select.value = camera.track.getSettings().deviceId || '';
+    select.style.display = devices.length > 1 ? '' : 'none';
+    setFeedback('Centra el QR completo dentro del marco. v' + APP_VERSION, 'idle');
+  } catch (e) {
+    camera?.stop();
+    if (qrCamera === camera || !camera) {
+      qrCamera = null; scanning = false;
+      document.getElementById('btn-start').style.display = '';
+      setFeedback('No se pudo iniciar: ' + e.message, 'error');
     }
-
-    showZoomControls(true);
-
-    setFeedback('Escaneando... apunta al codigo QR', 'idle');
-  } catch (err) {
-    setFeedback('Error al acceder a la camara: ' + err, 'error');
-    scanning = false;
-    document.getElementById('btn-start').style.display = '';
-    document.getElementById('btn-pause').style.display = 'none';
   }
 }
-
 async function pauseScan() {
-  if (!scanning) return;
-  if (!paused) {
-    paused = true;
-    try { await html5QrCode.pause(true); } catch (e) {}
-    const wrapper = document.getElementById('reader-wrapper');
-    if (wrapper && !wrapper.querySelector('.paused-overlay')) {
-      const ov = document.createElement('div');
-      ov.className = 'paused-overlay';
-      ov.innerHTML = '<span>EN PAUSA</span>';
-      wrapper.appendChild(ov);
-    }
-    document.getElementById('btn-pause').textContent = 'Reanudar';
-    document.getElementById('btn-pause').className = 'btn btn-green';
-    setFeedback('Escaneo en pausa', 'warn');
-  } else {
-    startScan();
-  }
+  if (!qrCamera || !scanning) return;
+  if (paused) return startScan();
+  paused = true; qrCamera.pause(true);
+  const overlay = document.createElement('div'); overlay.className = 'paused-overlay'; overlay.textContent = 'EN PAUSA';
+  document.getElementById('reader-wrapper').appendChild(overlay);
+  document.getElementById('btn-pause').textContent = 'Reanudar';
+  setFeedback('Escaneo en pausa', 'warn');
 }
-
 async function stopCamera() {
-  if (html5QrCode) {
-    try {
-      const state = html5QrCode.getState();
-      if (state === Html5QrcodeScannerState.SCANNING || state === Html5QrcodeScannerState.PAUSED) {
-        await html5QrCode.stop();
-      }
-    } catch (e) {}
-    try { html5QrCode.clear(); } catch (e) {}
-    html5QrCode = null;
-  }
-  cameraTrack = null;
-  currentZoom = 1;
-  hasTorch = false;
-  torchOn = false;
-  scanning = false;
-  paused = false;
+  qrCamera?.stop(); qrCamera = null; cameraTrack = null;
+  scanning = false; paused = false; currentZoom = 1;
+}
+async function changeCamera(id) {
+  selectedCameraId = id;
+  await stopCamera();
+  document.querySelector('.paused-overlay')?.remove();
+  await startScan();
+}
+async function scanImageFile(input) {
+  const file = input.files[0]; input.value = '';
+  if (!file) return;
+  if (!qrCamera || paused) { setFeedback('Inicia o reanuda el lector antes de elegir la foto.', 'warn'); return; }
+  try { await qrCamera.image(file); } catch (e) { setFeedback('No se pudo leer la imagen: ' + e.message, 'error'); }
+}
+function cameraDiagnostics() {
+  const d = qrCamera?.diagnostics;
+  alert('Lector v' + APP_VERSION + (d ? '\n' + JSON.stringify(d, null, 2) : '\nInicia la cámara para medir la lectura.'));
 }
 
 // ── On QR scanned ───────────────────────────────────────────────
@@ -1077,127 +997,19 @@ function updateZoomLabel() {
   if (lbl) lbl.textContent = currentZoom.toFixed(1) + 'x';
 }
 
-async function setZoom(val) {
-  currentZoom = parseFloat(val);
-  if (cameraTrack) {
-    try { await cameraTrack.applyConstraints({ zoom: currentZoom }); } catch (e) {
-      try { await cameraTrack.applyConstraints({ advanced: [{ zoom: currentZoom }] }); } catch (e2) {}
-    }
-  }
-  updateZoomLabel();
-}
-
-function adjustZoom(dir) {
-  const step = Math.max((zoomMax - zoomMin) * 0.1, zoomStep);
-  let nv = currentZoom + (dir * step);
-  nv = Math.max(zoomMin, Math.min(zoomMax, nv));
-  currentZoom = nv;
-  const slider = document.getElementById('zoom-slider');
-  if (slider) slider.value = currentZoom;
-  setZoom(currentZoom);
-}
-
+async function setZoom(val) { await qrCamera?.setZoom(Number(val)); }
+function adjustZoom(dir) { setZoom(Math.max(zoomMin, Math.min(zoomMax, currentZoom + dir * Math.max(zoomStep, .25)))); }
 async function toggleTorch() {
-  if (!cameraTrack || !hasTorch) return;
-  torchOn = !torchOn;
   try {
-    await cameraTrack.applyConstraints({ torch: torchOn });
-  } catch (e) {
-    try { await cameraTrack.applyConstraints({ advanced: [{ torch: torchOn }] }); } catch (e2) {}
-  }
-  const btn = document.getElementById('torch-btn');
-  if (btn) {
-    btn.innerHTML = torchOn ? '&#128294; Apagar luz' : '&#128294; Linterna';
-    btn.classList.toggle('active', torchOn);
-  }
+    const on = await qrCamera.torch();
+    const button = document.getElementById('torch-btn');
+    button.textContent = on ? 'Apagar luz' : 'Linterna'; button.classList.toggle('active', on);
+  } catch (e) { setFeedback(e.message, 'warn'); }
 }
-
 async function tapToFocus() {
-  if (!cameraTrack) return;
-  // Method 1: ImageCapture — triggers hardware autofocus on many Android devices
-  try {
-    if (typeof ImageCapture !== 'undefined') {
-      const ic = new ImageCapture(cameraTrack);
-      await ic.grabFrame();
-      return;
-    }
-  } catch (e) {}
-  // Method 2: Toggle focusMode (direct constraint)
-  try {
-    await cameraTrack.applyConstraints({ focusMode: 'manual' });
-    await new Promise(r => setTimeout(r, 200));
-    await cameraTrack.applyConstraints({ focusMode: 'continuous' });
-    return;
-  } catch (e) {}
-  // Method 3: Toggle focusMode (advanced constraint)
-  try {
-    await cameraTrack.applyConstraints({ advanced: [{ focusMode: 'manual' }] });
-    await new Promise(r => setTimeout(r, 200));
-    await cameraTrack.applyConstraints({ advanced: [{ focusMode: 'continuous' }] });
-  } catch (e) {}
+  try { await qrCamera?.focus(); } catch (e) { setFeedback('Enfoque no disponible: ' + e.message, 'warn'); }
 }
-
-// ── Force scan (manual capture) ─────────────────────────────────
-
-async function forceScan() {
-  if (!scanning || paused) return;
-  if (forceScanning) return; // prevent concurrent captures
-  forceScanning = true;
-
-  var videoEl = document.querySelector('#reader video');
-  if (!videoEl) { setFeedback('Camara no activa', 'error'); forceScanning = false; return; }
-
-  setFeedback('Capturando...', 'idle');
-  try {
-    var decoded = null;
-
-    // Capture full-res frame to canvas
-    var c = document.createElement('canvas');
-    c.width = videoEl.videoWidth;
-    c.height = videoEl.videoHeight;
-    c.getContext('2d').drawImage(videoEl, 0, 0);
-
-    // Try native BarcodeDetector first
-    if (typeof BarcodeDetector !== 'undefined') {
-      try {
-        var det = new BarcodeDetector({ formats: ['qr_code'] });
-        var results = await det.detect(c);
-        if (results.length === 0) results = await det.detect(videoEl);
-        if (results.length > 0) {
-          decoded = selectBestQR(results);
-        }
-      } catch (bdErr) { /* BarcodeDetector failed, try fallback */ }
-    }
-
-    // Fallback: use html5-qrcode scanFile if BarcodeDetector found nothing
-    if (!decoded && html5QrCode) {
-      try {
-        c.toBlob(function(blob) {
-          if (!blob) return;
-          var f = new File([blob], 'capture.png', { type: 'image/png' });
-          html5QrCode.scanFileV2(f, false).then(function(result) {
-            if (result && result.decodedText) {
-              lastScanTime = 0;
-              onScanSuccess(result.decodedText);
-            }
-          }).catch(function() {});
-        }, 'image/png');
-      } catch (sfErr) { /* scanFile fallback failed */ }
-    }
-
-    if (decoded) {
-      lastScanTime = 0; // bypass cooldown for manual capture
-      await onScanSuccess(decoded);
-    } else {
-      setFeedback('No se detecto QR. Acerca mas y reintenta.', 'warn');
-      vibrate(100);
-    }
-  } catch (e) {
-    setFeedback('No se pudo capturar. Intenta de nuevo.', 'warn');
-  } finally {
-    forceScanning = false;
-  }
-}
+async function forceScan() { await qrCamera?.capture(true); }
 
 // ── Polling ─────────────────────────────────────────────────────
 

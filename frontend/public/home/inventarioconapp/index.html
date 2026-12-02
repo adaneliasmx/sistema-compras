@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
   <title>Inventario con App - Cuesto/SKF</title>
-  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="styles.css?v=2.1.0-qr.1" />
   <link rel="manifest" href="manifest.json" />
   <meta name="theme-color" content="#1a1a2e" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -13,12 +13,12 @@
 <body>
   <div id="app"></div>
 
-  <!-- html5-qrcode for camera QR scanning (local, no CDN dependency) -->
-  <script src="html5-qrcode.min.js"></script>
+  <!-- Native-resolution camera and local QR worker -->
+  <script src="qr-camera.js?v=2.1.0-qr.1"></script>
   <!-- SheetJS for Excel generation (local) -->
   <script src="xlsx.full.min.js"></script>
 
-  <script src="app.js"></script>
+  <script src="app.js?v=2.1.0-qr.1"></script>
   <script>
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('sw.js').catch(() => {});
