@@ -36,7 +36,8 @@ let zoomMax = 1;
 let zoomStep = 0.1;
 let hasTorch = false;
 let torchOn = false;
-let useVisualZoom = false;
+let lastForeignWarn = 0;
+let forceScanning = false;
 const SCAN_COOLDOWN = 1500;
 const POLL_INTERVAL = 2500;
 
@@ -140,6 +141,55 @@ function parsearQRVirgen(raw) {
   return [parts[0], parts[1], parts[2], parts[3], parts[4], parts[5], fechaHora];
 }
 // virgen[]: 0=skf, 1=dispatch, 2=lote, 3=componente, 4=cantidad, 5=extra, 6=fecha_hora
+
+// ── QR Classification ────────────────────────────────────────────
+// Classify raw QR text BEFORE parsing to avoid cross-format confusion (P0 fix)
+function classifyQR(raw) {
+  if (!raw || typeof raw !== 'string') return 'unknown';
+  var t = raw.trim();
+  if (!t) return 'unknown';
+
+  // Try procesado: needs 12+ fields with auto-detected separator
+  // AND first field (after optional CUESTO prefix) should look like a code
+  try {
+    var sep = detectarSeparador(t, 12);
+    var parts = t.split(sep).map(function(p) { return p.trim(); });
+    if (parts[0] && parts[0].toUpperCase() === 'CUESTO') parts = parts.slice(1);
+    if (parts.length >= 12) return 'procesado';
+  } catch (e) { /* not procesado */ }
+
+  // Virgen: 6-8 @ fields, first field is NOT "CUESTO"
+  var atParts = t.split('@').map(function(p) { return p.trim(); });
+  if (atParts.length >= 6 && atParts.length <= 8) {
+    if (atParts[0].toUpperCase() !== 'CUESTO') return 'virgen';
+  }
+
+  // SKF foreign: typically 4-5 @ fields (the neighbor QR)
+  if (atParts.length >= 4 && atParts.length <= 5) return 'skf_ajeno';
+
+  return 'unknown';
+}
+
+// Select best QR from multiple detections based on session type
+function selectBestQR(results) {
+  if (!results || results.length === 0) return null;
+  if (results.length === 1) return results[0].rawValue;
+
+  // Classify each result and prefer the one matching current session type
+  var bestMatch = null;
+  var fallback = null;
+  for (var i = 0; i < results.length; i++) {
+    var cls = classifyQR(results[i].rawValue);
+    if (cls === currentTipo) {
+      bestMatch = results[i].rawValue;
+      break;
+    }
+    if (cls === 'procesado' || cls === 'virgen') {
+      if (!fallback) fallback = results[i].rawValue;
+    }
+  }
+  return bestMatch || fallback || results[0].rawValue;
+}
 
 function claveEscaneo(campos, tipo) {
   if (tipo === 'virgen') return 'V:' + campos[1]; // dispatch unico
@@ -768,7 +818,6 @@ async function startScan() {
     await new Promise(r => setTimeout(r, 500));
 
     // Setup zoom, autofocus & torch
-    useVisualZoom = false;
     try {
       let track = null;
       const vids = document.querySelectorAll('#reader video, video');
@@ -817,9 +866,8 @@ async function startScan() {
         }
 
         if (!hwZoom) {
-          useVisualZoom = true;
-          zoomMin = 1; zoomMax = 3; zoomStep = 0.1;
-          currentZoom = 1;
+          // No hardware zoom — keep slider for future attempts, range stays real
+          currentZoom = zoomMin;
         }
 
         // Torch (flash)
@@ -832,13 +880,12 @@ async function startScan() {
         const fb = document.getElementById('focus-btn');
         if (fb) fb.style.display = '';
       } else {
-        useVisualZoom = true;
-        zoomMin = 1; zoomMax = 3; zoomStep = 0.1;
+        // No track found — zoom not available
+        zoomMin = 1; zoomMax = 1; zoomStep = 0.1;
         currentZoom = 1;
       }
     } catch (camErr) {
-      useVisualZoom = true;
-      zoomMin = 1; zoomMax = 3; zoomStep = 0.1;
+      zoomMin = 1; zoomMax = 1; zoomStep = 0.1;
       currentZoom = 1;
     }
 
@@ -888,9 +935,6 @@ async function stopCamera() {
   currentZoom = 1;
   hasTorch = false;
   torchOn = false;
-  useVisualZoom = false;
-  const vEl = document.querySelector('#reader video');
-  if (vEl) vEl.style.transform = '';
   scanning = false;
   paused = false;
 }
@@ -898,43 +942,75 @@ async function stopCamera() {
 // ── On QR scanned ───────────────────────────────────────────────
 
 async function onScanSuccess(decodedText) {
-  const now = Date.now();
+  // ─── Step 1: Classify BEFORE cooldown (P0 fix) ───
+  var tipo = classifyQR(decodedText);
+
+  // SKF foreign / unknown: don't block valid scans, throttle feedback
+  if (tipo === 'skf_ajeno' || tipo === 'unknown') {
+    var now0 = Date.now();
+    if (now0 - lastForeignWarn > 3000) {
+      lastForeignWarn = now0;
+      setFeedback(tipo === 'skf_ajeno' ? 'QR SKF ignorado (no es CUESTO)' : 'QR no reconocido', 'warn');
+    }
+    return; // NO update lastScanTime — don't block CUESTO
+  }
+
+  // Cross-type rejection: procesado QR in virgen session and vice versa
+  if (tipo !== currentTipo) {
+    var now1 = Date.now();
+    if (now1 - lastForeignWarn > 3000) {
+      lastForeignWarn = now1;
+      setFeedback('QR de ' + tipo + ' en sesion ' + currentTipo + ' — ignorado', 'warn');
+    }
+    return; // NO update lastScanTime
+  }
+
+  // ─── Step 2: Cooldown AFTER valid classification (P1 fix) ───
+  var now = Date.now();
   if (now - lastScanTime < SCAN_COOLDOWN) return;
   lastScanTime = now;
 
   try {
-    let campos;
+    var campos;
     if (currentTipo === 'virgen') {
       campos = parsearQRVirgen(decodedText);
     } else {
       campos = parsearQRProcesado(decodedText);
     }
 
-    const clave = claveEscaneo(campos, currentTipo);
-    const cantidad = getCantidad(campos, currentTipo);
+    var clave = claveEscaneo(campos, currentTipo);
+    var cantidad = getCantidad(campos, currentTipo);
+
+    // Validate cantidad is a positive integer
+    if (!cantidad || cantidad <= 0 || !Number.isInteger(cantidad)) {
+      beepError();
+      setFeedback('Cantidad invalida: ' + campos[currentTipo === 'virgen' ? 4 : 6], 'error');
+      flashReader('flash-red');
+      return;
+    }
 
     // Quick local duplicate check
     if (codigosRegistrados.has(clave)) {
       beepError();
       vibrate([100, 50, 100]);
-      const dupName = currentTipo === 'virgen' ? campos[1] : campos[0];
+      var dupName = currentTipo === 'virgen' ? campos[1] : campos[0];
       setFeedback('DUPLICADO: ' + dupName + ' - ' + campos[3], 'error');
       flashReader('flash-red');
       return;
     }
 
     // Send to server for authoritative duplicate check
-    const result = await api('POST', '/sessions/' + currentSessionId + '/scan', {
-      clave, campos, ubicacion: ubicacionActual, cantidad
+    var result = await api('POST', '/sessions/' + currentSessionId + '/scan', {
+      clave: clave, campos: campos, ubicacion: ubicacionActual, cantidad: cantidad
     });
 
     if (!result.ok) {
       if (result.duplicate) {
-        codigosRegistrados.add(clave); // sync local
+        codigosRegistrados.add(clave);
         beepError();
         vibrate([100, 50, 100]);
-        const dupName = currentTipo === 'virgen' ? campos[1] : campos[0];
-        setFeedback('DUPLICADO (otro dispositivo): ' + dupName, 'error');
+        var dupName2 = currentTipo === 'virgen' ? campos[1] : campos[0];
+        setFeedback('DUPLICADO (otro dispositivo): ' + dupName2, 'error');
         flashReader('flash-red');
       } else {
         beepError();
@@ -946,16 +1022,16 @@ async function onScanSuccess(decodedText) {
     // Success
     codigosRegistrados.add(clave);
     escaneos.push({
-      campos, clave, ubicacion: ubicacionActual, user: authUser,
-      cantidad,
+      campos: campos, clave: clave, ubicacion: ubicacionActual, user: authUser,
+      cantidad: cantidad,
       fechaEscaneo: new Date().toLocaleDateString('es-MX', { day: '2-digit', month: '2-digit', year: 'numeric' }),
       horaEscaneo: new Date().toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
     });
 
     beepSuccess();
     vibrate(80);
-    const compName = campos[3];
-    const idName = currentTipo === 'virgen' ? campos[1] : campos[0];
+    var compName = campos[3];
+    var idName = currentTipo === 'virgen' ? campos[1] : campos[0];
     setFeedback('OK: ' + compName + ' - ' + cantidad + ' pz (' + idName + ')', 'success');
     flashReader('flash-green');
     updateCounters();
@@ -1003,25 +1079,12 @@ function updateZoomLabel() {
 
 async function setZoom(val) {
   currentZoom = parseFloat(val);
-  if (useVisualZoom) {
-    applyVisualZoom(currentZoom);
-  } else if (cameraTrack) {
+  if (cameraTrack) {
     try { await cameraTrack.applyConstraints({ zoom: currentZoom }); } catch (e) {
       try { await cameraTrack.applyConstraints({ advanced: [{ zoom: currentZoom }] }); } catch (e2) {}
     }
   }
   updateZoomLabel();
-}
-
-function applyVisualZoom(zoom) {
-  const videoEl = document.querySelector('#reader video');
-  if (!videoEl) return;
-  if (zoom > 1.05) {
-    videoEl.style.transform = 'scale(' + zoom.toFixed(2) + ')';
-    videoEl.style.transformOrigin = 'center center';
-  } else {
-    videoEl.style.transform = '';
-  }
 }
 
 function adjustZoom(dir) {
@@ -1078,33 +1141,52 @@ async function tapToFocus() {
 
 async function forceScan() {
   if (!scanning || paused) return;
-  const videoEl = document.querySelector('#reader video');
-  if (!videoEl) { setFeedback('Camara no activa', 'error'); return; }
+  if (forceScanning) return; // prevent concurrent captures
+  forceScanning = true;
+
+  var videoEl = document.querySelector('#reader video');
+  if (!videoEl) { setFeedback('Camara no activa', 'error'); forceScanning = false; return; }
 
   setFeedback('Capturando...', 'idle');
   try {
-    let decoded = null;
+    var decoded = null;
 
     // Capture full-res frame to canvas
-    const c = document.createElement('canvas');
+    var c = document.createElement('canvas');
     c.width = videoEl.videoWidth;
     c.height = videoEl.videoHeight;
     c.getContext('2d').drawImage(videoEl, 0, 0);
 
-    // Try native BarcodeDetector (best quality)
+    // Try native BarcodeDetector first
     if (typeof BarcodeDetector !== 'undefined') {
-      const det = new BarcodeDetector({ formats: ['qr_code'] });
-      let results = await det.detect(c);
-      if (results.length === 0) results = await det.detect(videoEl);
-      if (results.length > 0) {
-        // Prefer CUESTO QR if both QR codes are visible
-        const cuesto = results.find(function(r) { return r.rawValue.toUpperCase().indexOf('CUESTO') >= 0; });
-        decoded = cuesto ? cuesto.rawValue : results[0].rawValue;
-      }
+      try {
+        var det = new BarcodeDetector({ formats: ['qr_code'] });
+        var results = await det.detect(c);
+        if (results.length === 0) results = await det.detect(videoEl);
+        if (results.length > 0) {
+          decoded = selectBestQR(results);
+        }
+      } catch (bdErr) { /* BarcodeDetector failed, try fallback */ }
+    }
+
+    // Fallback: use html5-qrcode scanFile if BarcodeDetector found nothing
+    if (!decoded && html5QrCode) {
+      try {
+        c.toBlob(function(blob) {
+          if (!blob) return;
+          var f = new File([blob], 'capture.png', { type: 'image/png' });
+          html5QrCode.scanFileV2(f, false).then(function(result) {
+            if (result && result.decodedText) {
+              lastScanTime = 0;
+              onScanSuccess(result.decodedText);
+            }
+          }).catch(function() {});
+        }, 'image/png');
+      } catch (sfErr) { /* scanFile fallback failed */ }
     }
 
     if (decoded) {
-      lastScanTime = 0; // bypass cooldown
+      lastScanTime = 0; // bypass cooldown for manual capture
       await onScanSuccess(decoded);
     } else {
       setFeedback('No se detecto QR. Acerca mas y reintenta.', 'warn');
@@ -1112,6 +1194,8 @@ async function forceScan() {
     }
   } catch (e) {
     setFeedback('No se pudo capturar. Intenta de nuevo.', 'warn');
+  } finally {
+    forceScanning = false;
   }
 }
 
