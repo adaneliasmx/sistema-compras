@@ -642,7 +642,7 @@ function showEscaneo() {
         </div>
       </div>
 
-      <div id="reader-wrapper">
+      <div id="reader-wrapper" onclick="if(scanning&&!paused)forceScan()">
         <div id="reader"></div>
         <div class="scan-frame" id="scan-frame"></div>
       </div>
@@ -759,7 +759,7 @@ async function startScan() {
     html5QrCode = new Html5Qrcode('reader', qrOpts);
     await html5QrCode.start(
       { facingMode: 'environment' },
-      { fps: 20, qrbox: function(vw, vh) { var s = Math.floor(Math.min(vw, vh) * 0.48); return { width: s, height: s }; }, aspectRatio: 1.333 },
+      { fps: 20, qrbox: function(vw, vh) { var s = Math.floor(Math.min(vw, vh) * 0.55); return { width: s, height: s }; }, aspectRatio: 1.0 },
       onScanSuccess,
       () => {}
     );
