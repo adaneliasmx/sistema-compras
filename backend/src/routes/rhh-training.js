@@ -1562,4 +1562,76 @@ router.get('/dashboard', rhhRequireRole('admin', 'rh', 'muestra'), async (req, r
   });
 });
 
+// POST /fix-crlf-scores — Corregir calificaciones afectadas por bug \r\n (one-time patch)
+router.post('/fix-crlf-scores', rhhAuthRequired, rhhRequireRole('admin', 'rh'), async (req, res) => {
+  const db = await read();
+  const results = db.rhh_training_results || [];
+  const quizzes = db.rhh_training_quizzes || [];
+  const assignments = db.rhh_training_assignments || [];
+  const quizMap = {};
+  quizzes.forEach(q => { quizMap[q.id] = q; });
+
+  const AFFECTED = [
+    '2-GC-02', '2-PR-08', '2-CA-07', '2-GC-03', '1-GC-02', '2-DG-12',
+    '2-DG-04', '2-DG-03', '2-DG-13', '2-DG-17', '4-MA-50', 'LSA 07', 'LSA 92', 'LSA 97'
+  ];
+  const norm = s => (s || '').replace(/\r/g, '').trim();
+  const bc = c => (c || '').replace(/\s*Rev\.\s*\d+/i, '').trim();
+
+  let fixedResults = 0;
+  let fixedAssign = 0;
+  const details = [];
+
+  results.forEach(r => {
+    if (!r.detalle || !Array.isArray(r.detalle)) return;
+    if (r._correccion_aplicada) return; // already patched
+    const quiz = quizMap[r.quiz_id];
+    if (!quiz) return;
+    if (!AFFECTED.includes(bc(r.doc_codigo))) return;
+
+    let corrections = 0;
+    r.detalle.forEach(d => {
+      if (d.correcta) return;
+      const pregunta = (quiz.preguntas || []).find(p => p.id === d.pregunta_id);
+      if (!pregunta) return;
+      const opCorrecta = (pregunta.opciones || []).find(o => o.correcta);
+      if (!opCorrecta) return;
+      if (norm(opCorrecta.texto) === norm(d.respuesta)) {
+        d.correcta = true;
+        d.correccion_bug = 'CRLF_fix_2026-12-02';
+        corrections++;
+      }
+    });
+
+    if (corrections > 0) {
+      const oldScore = r.calificacion;
+      r.respuestas_correctas = r.detalle.filter(d => d.correcta).length;
+      r.calificacion = Math.round((r.respuestas_correctas / r.preguntas_presentadas) * 100);
+      r.aprobado = r.calificacion >= 60;
+      r._correccion_aplicada = { fecha: nowMxDate(), motivo: 'Bug CRLF opciones quiz', anterior: oldScore };
+      details.push({ result_id: r.id, emp: r.employee_name, doc: r.doc_codigo, old: oldScore, new: r.calificacion });
+      fixedResults++;
+    }
+  });
+
+  // Update mejor_calificacion in assignments
+  assignments.forEach(a => {
+    if (!a.documentos) return;
+    const empResults = results.filter(r => r.employee_id === a.employee_id);
+    a.documentos.forEach(doc => {
+      const docResults = empResults.filter(r => r.doc_codigo === doc.doc_codigo);
+      if (docResults.length === 0) return;
+      const best = Math.max(...docResults.map(r => r.calificacion));
+      if (best > (doc.mejor_calificacion || 0)) {
+        doc.mejor_calificacion = best;
+        fixedAssign++;
+      }
+    });
+  });
+
+  if (fixedResults > 0) await write(db);
+
+  res.json({ ok: true, fixedResults, fixedAssignments: fixedAssign, details });
+});
+
 module.exports = router;
